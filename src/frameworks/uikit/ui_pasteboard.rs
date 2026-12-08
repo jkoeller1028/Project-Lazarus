@@ -5,14 +5,19 @@
  */
 //! `UIPasteboard`.
 
-use crate::objc::{objc_classes, ClassExports};
+use crate::objc::{id, nil, objc_classes, ClassExports};
 
 pub const CLASSES: ClassExports = objc_classes! {
 
 (env, this, _cmd);
 
 @implementation UIPasteboard: NSObject
-// TODO
+// Diagnostic implementation: an unknown named pasteboard does not exist.
+// Do not access the host device's clipboard.
++ (id)pasteboardWithName:(id)_name create:(bool)create {
+    assert!(!create, "Named pasteboard creation is not implemented");
+    nil
+}
 @end
 
 };
