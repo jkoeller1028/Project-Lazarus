@@ -12,6 +12,7 @@
 // is compiled and run.
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 int TestApp_cli_tests_main(void);
@@ -21,7 +22,9 @@ int main(int argc, char **argv) {
   if (argc == 2 && !strcmp(argv[1], "--cli-tests")) {
     printf("Starting command-line automated tests (omit --cli-tests for UIKit "
            "test app).\n");
-    return TestApp_cli_tests_main();
+    // Explicitly report the CLI test status via the emulated exit API.
+    // Returning from the guest entry point is a separate compatibility issue.
+    exit(TestApp_cli_tests_main());
   } else if (argc == 1) {
     printf("Running UIKit test app (pass --cli-tests for other tests).\n");
     return TestApp_gui_tests_main(argc, argv);
