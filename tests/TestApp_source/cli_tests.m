@@ -9126,6 +9126,22 @@ int test_pipe() {
   return 0;
 }
 
+// iPhone OS 3 API, absent from the common SDK headers.
+#ifndef DEFINE_ME_WHEN_BUILDING_ON_MACOS
+@interface UIPasteboard : NSObject
++ (UIPasteboard *)pasteboardWithName:(NSString *)name create:(BOOL)create;
+@end
+
+int test_UIPasteboard_missing_named(void) {
+  // Looking up an unknown name with create:NO must return nil.
+  // This reproduces the selector and argument that triggered Lazarus.
+  NSString *name = [NSString stringWithUTF8String:"org.lazarus.test.missing"];
+  return [UIPasteboard pasteboardWithName:name create:NO] == nil
+             ? 0
+             : -1;
+}
+#endif
+
 #define FUNC_DEF(func)                                                         \
   { &func, #func }
 struct {
@@ -9300,6 +9316,9 @@ struct {
     FUNC_DEF(test_fcvt),
     FUNC_DEF(test_tempfile),
     FUNC_DEF(test_pipe),
+#ifndef DEFINE_ME_WHEN_BUILDING_ON_MACOS
+    FUNC_DEF(test_UIPasteboard_missing_named),
+#endif
 };
 // clang-format on
 
