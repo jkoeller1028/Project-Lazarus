@@ -9135,8 +9135,8 @@ int test_pipe() {
 int test_UIPasteboard_missing_named(void) {
   // Looking up an unknown name with create:NO must return nil.
   // This reproduces the selector and argument that triggered Lazarus.
-  return [UIPasteboard pasteboardWithName:@"org.lazarus.test.missing"
-                                  create:NO] == nil
+  NSString *name = [NSString stringWithUTF8String:"org.lazarus.test.missing"];
+  return [UIPasteboard pasteboardWithName:name create:NO] == nil
              ? 0
              : -1;
 }
