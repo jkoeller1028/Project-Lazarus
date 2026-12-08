@@ -1,0 +1,49 @@
+name: Lazarus iOS build probe
+
+on:
+  push:
+    branches: ["lazarus/ios-build"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: Inspect toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          rustc --version
+          cargo --version
+          cmake --version
+      - name: Prepare Rust device target
+        run: rustup target add aarch64-apple-ios
+      - name: Build native iOS application without signing
+        run: |
+          set -o pipefail
+          xcodebuild -project iphone/iDared32bit.xcodeproj \
+            -scheme "iDared 32bit" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/lazarus-ios" \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            ENABLE_USER_SCRIPT_SANDBOXING=NO build
+      - name: Verify device binary
+        run: |
+          app="$RUNNER_TEMP/lazarus-ios/Build/Products/Release-iphoneos/iDared 32bit.app"
+          test -d "$app"
+          executable=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$app/Info.plist")
+          test -f "$app/$executable"
+          file "$app/$executable"
+          xcrun vtool -show-build "$app/$executable"
+          xcrun lipo -verify_arch arm64 "$app/$executable"
+          echo "Unsigned device build verified. No application artifact published by this probe."
