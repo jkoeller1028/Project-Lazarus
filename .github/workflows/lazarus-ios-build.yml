@@ -91,7 +91,7 @@ jobs:
           xcrun vtool -show-build "$app/$executable"
           xcrun lipo "$app/$executable" -verify_arch arm64
           echo "Unsigned device build verified."
-      - name: Assemble and inspect unsigned IPA (local probe only)
+      - name: Assemble and inspect pre-signing IPA (local probe only)
         run: |
           set -euo pipefail
           app="$RUNNER_TEMP/lazarus-ios/Build/Products/Release-iphoneos/iDared 32bit.app"
@@ -101,9 +101,24 @@ jobs:
           stage="$RUNNER_TEMP/lazarus-package"
           mkdir -p "$stage/Payload"
           ditto "$app" "$stage/Payload/Lazarus.app"
-          (cd "$stage" && ditto -c -k --keepParent Payload "$RUNNER_TEMP/Lazarus-unsigned.ipa")
-          unzip -t "$RUNNER_TEMP/Lazarus-unsigned.ipa"
-          unzip -Z1 "$RUNNER_TEMP/Lazarus-unsigned.ipa" | grep -x 'Payload/Lazarus.app/Info.plist'
-          shasum -a 256 "$RUNNER_TEMP/Lazarus-unsigned.ipa"
-          ls -lh "$RUNNER_TEMP/Lazarus-unsigned.ipa"
-          echo "Unsigned package verified locally; no artifact published. Licensing and device signing review remain."
+          # A local placeholder signature carries entitlement requests for AltStore.
+          # This is not an Apple-issued signing identity or device provisioning profile.
+          staged_app="$stage/Payload/Lazarus.app"
+          codesign --force --sign - --generate-entitlement-der --entitlements iphone/iDared32bit/iDared32bit.entitlements "$staged_app"
+          codesign --verify --strict --verbose=2 "$staged_app"
+          codesign -d --entitlements :- "$staged_app" > "$RUNNER_TEMP/lazarus-entitlements.plist"
+          python3 - <<'PY'
+          import os, plistlib
+          from pathlib import Path
+          expected = plistlib.loads(Path("iphone/iDared32bit/iDared32bit.entitlements").read_bytes())
+          actual = plistlib.loads((Path(os.environ["RUNNER_TEMP"])/"lazarus-entitlements.plist").read_bytes())
+          for key, value in expected.items():
+              assert actual.get(key) == value, (key, actual.get(key), value)
+              print(f"Verified requested entitlement: {key} = {value}")
+          PY
+          (cd "$stage" && ditto -c -k --keepParent Payload "$RUNNER_TEMP/Lazarus-presign.ipa")
+          unzip -t "$RUNNER_TEMP/Lazarus-presign.ipa"
+          unzip -Z1 "$RUNNER_TEMP/Lazarus-presign.ipa" | grep -x 'Payload/Lazarus.app/Info.plist'
+          shasum -a 256 "$RUNNER_TEMP/Lazarus-presign.ipa"
+          ls -lh "$RUNNER_TEMP/Lazarus-presign.ipa"
+          echo "Pre-signing package verified locally; no artifact published. Apple device provisioning and licensing review remain."
