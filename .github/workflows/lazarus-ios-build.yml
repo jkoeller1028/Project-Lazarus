@@ -26,9 +26,18 @@ jobs:
           cmake --version
       - name: Prepare Rust device target
         run: rustup target add aarch64-apple-ios
+      - name: Install compatible CMake 3.31.6
+        run: |
+          curl --fail --location --retry 3 --output "$RUNNER_TEMP/cmake.tar.gz" https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-macos-universal.tar.gz
+          tar -xzf "$RUNNER_TEMP/cmake.tar.gz" -C "$RUNNER_TEMP"
+          cmake_bin="$RUNNER_TEMP/cmake-3.31.6-macos-universal/CMake.app/Contents/bin/cmake"
+          "$cmake_bin" --version
+          echo "CMAKE=$cmake_bin" >> "$GITHUB_ENV"
+          echo "$(dirname "$cmake_bin")" >> "$GITHUB_PATH"
       - name: Build native iOS application without signing
         run: |
           set -o pipefail
+          "$CMAKE" --version
           xcodebuild -project iphone/iDared32bit.xcodeproj \
             -scheme "iDared 32bit" \
             -configuration Release \
