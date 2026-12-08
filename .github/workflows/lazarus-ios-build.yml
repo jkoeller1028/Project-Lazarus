@@ -34,6 +34,40 @@ jobs:
           "$cmake_bin" --version
           echo "CMAKE=$cmake_bin" >> "$GITHUB_ENV"
           echo "$(dirname "$cmake_bin")" >> "$GITHUB_PATH"
+      - name: Prepare temporary Lazarus branding
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct, zlib
+          def replace(path, old, new, count):
+              p = Path(path)
+              s = p.read_text()
+              assert s.count(old) == count, (path, old, s.count(old))
+              p.write_text(s.replace(old, new))
+          def chunk(tag, data):
+              return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+          def icon(path, n):
+              rows = []
+              for y in range(n):
+                  row = bytearray([0])
+                  for x in range(n):
+                      u, v = x/n, y/n
+                      mark = (0.30 <= u <= 0.43 and 0.24 <= v <= 0.76) or (0.30 <= u <= 0.73 and 0.63 <= v <= 0.76)
+                      row.extend((111, 225, 185) if mark else (16, 32, 48))
+                  rows.append(row)
+              Path(path).write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n,n,8,2,0,0,0)) + chunk(b"IDAT",zlib.compress(b"".join(rows))) + chunk(b"IEND",b""))
+          assets = Path("iphone/iDared32bit/Assets.xcassets")
+          icon(assets/"AppIcon.appiconset/AppIcon.png",1024)
+          icon(assets/"AppPickerLogo.imageset/AppPickerLogo@3x.png",768)
+          icon("res/icon.png",256)
+          project = "iphone/iDared32bit.xcodeproj/project.pbxproj"
+          replace(project, 'INFOPLIST_KEY_CFBundleDisplayName = "iDared 32bit";', 'INFOPLIST_KEY_CFBundleDisplayName = "Lazarus";', 3)
+          replace(project, "PRODUCT_BUNDLE_IDENTIFIER = org.alexmartin.idared32bit;", "PRODUCT_BUNDLE_IDENTIFIER = org.projectlazarus.emulator;", 3)
+          picker = "iphone/iDared32bit/AppPicker.swift"
+          replace(picker, 'Text("iDared 32bit")', 'Text("Lazarus")', 1)
+          replace(picker, 'Text("iDared 32bit Website")', 'Text("Upstream iDared 32bit Website")', 1)
+          replace("src/lib.rs", '"iDared 32bit {}{}{} — https://idared32bit-emu.com/"', '"Lazarus {}{}{} — https://github.com/jkoeller1028/Project-Lazarus"', 1)
+          PY
       - name: Build native iOS application without signing
         timeout-minutes: 75
         run: |
@@ -56,4 +90,20 @@ jobs:
           file "$app/$executable"
           xcrun vtool -show-build "$app/$executable"
           xcrun lipo "$app/$executable" -verify_arch arm64
-          echo "Unsigned device build verified. No application artifact published by this probe."
+          echo "Unsigned device build verified."
+      - name: Assemble and inspect unsigned IPA (local probe only)
+        run: |
+          set -euo pipefail
+          app="$RUNNER_TEMP/lazarus-ios/Build/Products/Release-iphoneos/iDared 32bit.app"
+          plist="$app/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$plist")" = Lazarus
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$plist")" = org.projectlazarus.emulator
+          stage="$RUNNER_TEMP/lazarus-package"
+          mkdir -p "$stage/Payload"
+          ditto "$app" "$stage/Payload/Lazarus.app"
+          (cd "$stage" && ditto -c -k --keepParent Payload "$RUNNER_TEMP/Lazarus-unsigned.ipa")
+          unzip -t "$RUNNER_TEMP/Lazarus-unsigned.ipa"
+          unzip -Z1 "$RUNNER_TEMP/Lazarus-unsigned.ipa" | grep -x 'Payload/Lazarus.app/Info.plist'
+          shasum -a 256 "$RUNNER_TEMP/Lazarus-unsigned.ipa"
+          ls -lh "$RUNNER_TEMP/Lazarus-unsigned.ipa"
+          echo "Unsigned package verified locally; no artifact published. Licensing and device signing review remain."
