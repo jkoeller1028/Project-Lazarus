@@ -176,6 +176,8 @@ fn run_test_app(
     )?;
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_touchHLE"));
     let output = cmd
+        // Include the host Rust call stack if the emulator panics in CI.
+        .env("RUST_BACKTRACE", "1")
         .arg(test_app_path)
         // headless mode avoids a distracting window briefly appearing during
         // testing, and works in CI.
