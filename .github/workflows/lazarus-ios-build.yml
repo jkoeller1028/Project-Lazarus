@@ -55,5 +55,5 @@ jobs:
           test -f "$app/$executable"
           file "$app/$executable"
           xcrun vtool -show-build "$app/$executable"
-          xcrun lipo -verify_arch arm64 "$app/$executable"
+          xcrun lipo "$app/$executable" -verify_arch arm64
           echo "Unsigned device build verified. No application artifact published by this probe."
